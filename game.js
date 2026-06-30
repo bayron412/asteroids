@@ -170,6 +170,14 @@ class Ship {
     const NOSE = 21;
     const ox = this.x + Math.cos(this.angle) * NOSE;
     const oy = this.y + Math.sin(this.angle) * NOSE;
+    if (tripleShot > 0) {
+      const SPREAD = 0.18;  // ~10° entre cada bala
+      return [
+        new Bullet(ox, oy, this.angle - SPREAD),
+        new Bullet(ox, oy, this.angle),
+        new Bullet(ox, oy, this.angle + SPREAD),
+      ];
+    }
     return [new Bullet(ox, oy, this.angle)];
   }
 
@@ -245,6 +253,8 @@ let ship, bullets, asteroids, particles;
 let score, lives, level;
 let state;      // 'playing' | 'dead' | 'gameover'
 let deadTimer;
+let tripleShot;        // segundos restantes del power-up (0 = inactivo)
+let powerUpThisLevel;  // mínimo uno por nivel; resetea en nextLevel()
 
 function spawnAsteroids(count) {
   const SAFE_DIST = 130;
@@ -267,13 +277,16 @@ function initGame() {
   lives  = 3;
   level  = 1;
   state  = 'playing';
+  tripleShot       = 0;
+  powerUpThisLevel = false;
   spawnAsteroids(4);
 }
 
 function nextLevel() {
   level++;
-  bullets   = [];
-  particles = [];
+  bullets          = [];
+  particles        = [];
+  powerUpThisLevel = false;  // reinicia para el nuevo nivel
   ship.reset();
   spawnAsteroids(3 + level);
 }
@@ -312,6 +325,9 @@ function update(dt) {
     return;
   }
 
+  // Buff: disparo triple
+  if (tripleShot > 0) tripleShot = Math.max(0, tripleShot - dt);
+
   // Disparar
   if (pressed('Space')) {
     bullets.push(...ship.tryShoot());
@@ -335,6 +351,11 @@ function update(dt) {
         score += POINTS[a.size];
         explode(a.x, a.y, a.size * 5);
         newAsteroids.push(...a.split());
+        // Power-up: disparo triple (~20% por destrucción, mínimo una vez por nivel)
+        if (!powerUpThisLevel && Math.random() < 0.2) {
+          powerUpThisLevel = true;
+          tripleShot       = 5;
+        }
       }
     }
   }
@@ -352,7 +373,10 @@ function update(dt) {
   }
 
   // Nivel completado
-  if (asteroids.length === 0) nextLevel();
+  if (asteroids.length === 0) {
+    if (!powerUpThisLevel) tripleShot = 5;  // garantía: mínimo una vez por nivel
+    nextLevel();
+  }
 }
 
 // ── Draw ──────────────────────────────────────────────────────────────────────
@@ -386,6 +410,13 @@ function drawHUD() {
   for (let i = 0; i < lives; i++)
     drawLifeIcon(W - 16 - i * 22, 18);
 
+  // Indicador de power-up activo
+  if (tripleShot > 0) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#6cf';
+    ctx.font      = 'bold 13px monospace';
+    ctx.fillText(`DISPARO TRIPLE  ${Math.ceil(tripleShot)}s`, W / 2, 46);
+  }
 }
 
 function drawOverlay(title, sub) {
